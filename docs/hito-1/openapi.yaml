@@ -1,0 +1,320 @@
+openapi: 3.0.3
+info:
+  title: BarberFlow REST API
+  description: API REST para la gestión integral de citas, cobros, comisiones, inventario y fidelización de BarberFlow.
+  version: 1.0.0
+  contact:
+    name: BarberFlow Team - Tecnológico de Antioquia
+    email: barberflow@tdea.edu.co
+
+servers:
+  - url: http://localhost:4000/api
+    description: Servidor de desarrollo local (Spring Boot)
+  - url: https://api.barberflow.com/api
+    description: Servidor de producción (Proxy Nginx + Docker)
+
+paths:
+  /auth/login:
+    post:
+      summary: Autenticación de usuarios y emisión de JWT
+      tags:
+        - Autenticación
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Inicio de sesión exitoso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Credenciales inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/me:
+    get:
+      summary: Obtener perfil del usuario autenticado
+      security:
+        - BearerAuth: []
+      tags:
+        - Autenticación
+      responses:
+        '200':
+          description: Datos del usuario actual y rol
+        '401':
+          description: No autorizado / Token ausente o expirado
+
+  /citas:
+    get:
+      summary: Consultar lista de citas con filtros
+      security:
+        - BearerAuth: []
+      tags:
+        - Citas
+      parameters:
+        - name: fecha
+          in: query
+          schema:
+            type: string
+            format: date
+          example: '2026-12-01'
+        - name: profesionalId
+          in: query
+          schema:
+            type: integer
+        - name: estado
+          in: query
+          schema:
+            type: string
+            enum: [TODOS, PROGRAMADA, CONFIRMADA, EN_ATENCION, FINALIZADA, CANCELADA, NO_ASISTIO]
+      responses:
+        '200':
+          description: Lista de citas recuperada exitosamente
+    post:
+      summary: Reservar una nueva cita
+      security:
+        - BearerAuth: []
+      tags:
+        - Citas
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearCitaRequest'
+      responses:
+        '201':
+          description: Cita creada exitosamente en estado PROGRAMADA
+        '409':
+          description: Conflicto de horario / Solapamiento de citas (RN-01)
+        '422':
+          description: Franja fuera de jornada laboral o descanso
+
+  /citas/disponibilidad:
+    get:
+      summary: Consultar franjas horarias libres en tiempo real (RF-07)
+      security:
+        - BearerAuth: []
+      tags:
+        - Citas
+      parameters:
+        - name: profesionalId
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: fecha
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: duracionMin
+          in: query
+          schema:
+            type: integer
+            default: 30
+      responses:
+        '200':
+          description: Lista de franjas horarias disponibles
+
+  /citas/{id}/estado:
+    put:
+      summary: Cambiar estado del ciclo de vida de la cita
+      security:
+        - BearerAuth: []
+      tags:
+        - Citas
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                estado:
+                  type: string
+                  enum: [CONFIRMADA, EN_ATENCION, FINALIZADA, CANCELADA, NO_ASISTIO]
+      responses:
+        '200':
+          description: Estado actualizado exitosamente
+
+  /pagos:
+    post:
+      summary: Registrar cobro de servicio, descuento de insumos y liquidación de comisiones (RF-08, RF-09, RF-10)
+      security:
+        - BearerAuth: []
+      tags:
+        - Pagos y Caja
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrarPagoRequest'
+      responses:
+        '201':
+          description: Pago procesado exitosamente
+        '400':
+          description: Error por inventario insuficiente o cita no en atención
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /inventario:
+    get:
+      summary: Listar insumos de inventario (Solo Administrador)
+      security:
+        - BearerAuth: []
+      tags:
+        - Inventario
+      responses:
+        '200':
+          description: Catálogo de existencias de insumos
+        '403':
+          description: Acceso denegado a trabajadores
+
+  /inventario/productos:
+    get:
+      summary: Listar productos para venta comercial (Administrador y Trabajador)
+      security:
+        - BearerAuth: []
+      tags:
+        - Inventario
+      responses:
+        '200':
+          description: Catálogo de productos para reventa
+
+  /usuarios/profesionales:
+    get:
+      summary: Listar profesionales y barberos activos
+      security:
+        - BearerAuth: []
+      tags:
+        - Profesionales
+      responses:
+        '200':
+          description: Lista de profesionales activos
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: admin@barberflow.com
+        password:
+          type: string
+          example: admin123
+
+    LoginResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          example: true
+        token:
+          type: string
+        usuario:
+          type: object
+          properties:
+            id:
+              type: integer
+            nombre:
+              type: string
+            email:
+              type: string
+            rol:
+              type: string
+              enum: [ADMINISTRADOR, TRABAJADOR]
+
+    CrearCitaRequest:
+      type: object
+      required:
+        - clienteNombre
+        - profesionalId
+        - servicioIds
+        - fecha
+        - hora
+      properties:
+        clienteNombre:
+          type: string
+          example: "Carlos Ramírez"
+        clienteTelefono:
+          type: string
+          example: "3001234567"
+        profesionalId:
+          type: integer
+          example: 1
+        servicioIds:
+          type: array
+          items:
+            type: integer
+          example: [1]
+        fecha:
+          type: string
+          format: date
+          example: "2026-12-01"
+        hora:
+          type: string
+          example: "10:00"
+        notas:
+          type: string
+
+    RegistrarPagoRequest:
+      type: object
+      required:
+        - citaId
+        - metodo
+      properties:
+        citaId:
+          type: integer
+          example: 10
+        metodo:
+          type: string
+          enum: [EFECTIVO, TARJETA, TRANSFERENCIA, NEQUI_DAVIPLATA]
+        codigoPromo:
+          type: string
+          example: "BARBA10"
+        canjearPuntos:
+          type: boolean
+          default: false
+
+    ErrorResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          example: false
+        error:
+          type: string
+        status:
+          type: integer
+        timestamp:
+          type: string

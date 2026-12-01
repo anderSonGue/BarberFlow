@@ -1,0 +1,66 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: barberflow-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-barberflow}
+      MYSQL_USER: ${DB_USER:-barberflow_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-barberflow_dev_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-barberflow_root_password}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - barberflow-net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-barberflow_root_password}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: barberflow-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-barberflow}
+      DB_USER: ${DB_USER:-barberflow_user}
+      DB_PASSWORD: ${DB_PASSWORD:-barberflow_dev_password}
+      JWT_SECRET: ${JWT_SECRET:-barberflow_super_secure_jwt_secret_key_spring_boot_mysql_2026_enterprise}
+      JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-8}
+    ports:
+      - "4000:4000"
+    networks:
+      - barberflow-net
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: barberflow-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+    networks:
+      - barberflow-net
+
+volumes:
+  mysql_data:
+    driver: local
+
+networks:
+  barberflow-net:
+    driver: bridge

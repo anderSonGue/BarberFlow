@@ -227,7 +227,7 @@ class BarberflowApplicationTests {
     }
 
     @Test
-    @WithMockUser(username = "andres@barberflow.com", roles = {"TRABAJADOR"})
+    @WithMockUser(username = "trabajadortest@barberflow.com", roles = {"TRABAJADOR"})
     @DisplayName("6. RBAC Trabajador: Acceso permitido a profesionales, productos para venta y citas")
     void testPermisosTrabajadorModulosPermitidos() throws Exception {
         // Profesionales para Reservar y Ventas
@@ -244,7 +244,7 @@ class BarberflowApplicationTests {
     }
 
     @Test
-    @WithMockUser(username = "andres@barberflow.com", roles = {"TRABAJADOR"})
+    @WithMockUser(username = "trabajadortest@barberflow.com", roles = {"TRABAJADOR"})
     @DisplayName("7. RBAC Trabajador: Acceso restringido (403 Forbidden) a compras, inventario admin y auditoría")
     void testPermisosTrabajadorModulosRestringidos() throws Exception {
         // Inventario de insumos (Solo Admin)
